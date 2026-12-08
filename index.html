@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>상식 퀴즈</title>
+<meta name="claude:search" content="8문제로 구성된 4지선다 상식 퀴즈 앱입니다. 보기를 고르면 바로 정답과 오답이 표시되고, 문제당 15초 제한 시간이 있고, 틀리거나 시간이 지나면 실패 화면이 나오고 이어하기 또는 처음으로 돌아가기를 고를 수 있습니다. 끝까지 맞히면 점수와 결과 메시지를 보여줍니다. 과학, 역사, 예술 등 가벼운 일반 상식 문제가 나옵니다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap">
+<style>
+:root{
+  --bg:#eeeefb; --card:#ffffff; --ink:#1f1d3d; --muted:#6c6a8f; --line:#d9d8f0; --accent:#4b3fd6; --accent-ink:#ffffff; --ok:#1f8a4c; --okbg:#dcf3e5; --bad:#c23b3b; --badbg:#f9e0e0;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#15142b; --card:#1f1e3d; --ink:#ecebff; --muted:#9a98c4; --line:#34325f; --accent:#8f86ff; --accent-ink:#15142b; --ok:#6fd699; --okbg:#173b29; --bad:#ff8c8c; --badbg:#431f27; color-scheme:dark;}
+}
+:root[data-theme="dark"]{--bg:#15142b; --card:#1f1e3d; --ink:#ecebff; --muted:#9a98c4; --line:#34325f; --accent:#8f86ff; --accent-ink:#15142b; --ok:#6fd699; --okbg:#173b29; --bad:#ff8c8c; --badbg:#431f27; color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:17px;line-height:1.5}
+main{max-width:520px;margin:0 auto;padding:28px 18px 48px}
+h1{font-size:26px;margin:0 0 16px}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:15px;margin-bottom:6px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:22px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+.q{font-size:22px;line-height:1.4;margin:0 0 18px}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opts button{font:inherit;text-align:left;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer}
+.opts button:disabled{cursor:default}
+.opts button.ok{border-color:var(--ok);background:var(--okbg)}
+.opts button.bad{border-color:var(--bad);background:var(--badbg)}
+.fb{min-height:28px;margin:14px 0 4px;font-size:16px}
+.go{font:inherit;font-size:19px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:12px;padding:13px 28px;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.res{text-align:center;padding-top:20px}
+.res.fail h1,.res.fail .big{color:var(--bad)}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.go.alt{background:none;color:var(--ink);border:2px solid var(--line)}
+.res .big{font-size:56px;margin:8px 0}
+.res p{color:var(--muted)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+var Q=[
+ {q:"태양계에서 가장 큰 행성은?",o:["지구","목성","토성","화성"],a:1},
+ {q:"한글을 만든 조선의 왕은?",o:["태조","세종","정조","영조"],a:1},
+ {q:"물의 화학식은?",o:["CO2","O2","H2O","NaCl"],a:2},
+ {q:"지구에서 가장 큰 바다(대양)는?",o:["대서양","인도양","북극해","태평양"],a:3},
+ {q:"식물이 광합성을 할 때 흡수하는 기체는?",o:["산소","질소","이산화탄소","수소"],a:2},
+ {q:"화가 파블로 피카소의 출신 국가는?",o:["프랑스","이탈리아","스페인","네덜란드"],a:2},
+ {q:"1시간은 몇 초일까?",o:["600초","3,600초","6,000초","36,000초"],a:1},
+ {q:"빛의 삼원색에 포함되지 않는 색은?",o:["빨강","초록","파랑","노랑"],a:3}
+];
+var cur=0, score=0, locked=false, timerId=null, left=0, LIMIT=15;
+var app=document.getElementById("app");
+function start(){cur=0;score=0;locked=false;showQ();}
+function showQ(){
+  var it=Q[cur]; locked=false;
+  app.innerHTML="";
+  var h=document.createElement("h1"); h.textContent="상식 퀴즈"; app.appendChild(h);
+  var m=document.createElement("div"); m.className="meta";
+  m.innerHTML="<span>"+(cur+1)+" / "+Q.length+"</span><span>점수 "+score+"</span><span id='t'></span>"; app.appendChild(m);
+  var b=document.createElement("div"); b.className="bar"; b.innerHTML='<i style="width:'+(cur/Q.length*100)+'%"></i>'; app.appendChild(b);
+  var q=document.createElement("p"); q.className="q"; q.textContent=it.q; app.appendChild(q);
+  var box=document.createElement("div"); box.className="opts";
+  it.o.forEach(function(t,i){
+    var btn=document.createElement("button"); btn.textContent=t;
+    btn.onclick=function(){pick(i,box,fb,nx)};
+    box.appendChild(btn);
+  });
+  app.appendChild(box);
+  var fb=document.createElement("div"); fb.className="fb"; fb.setAttribute("aria-live","polite"); app.appendChild(fb);
+  var nx=document.createElement("button"); nx.className="go"; nx.style.display="none";
+  nx.textContent= cur===Q.length-1 ? "결과 보기" : "다음 문제";
+  nx.onclick=function(){cur++; if(cur<Q.length) showQ(); else showResult();};
+  app.appendChild(nx);
+  startTimer(box,fb);
+}
+function tickText(){
+  var t=document.getElementById("t");
+  if(t){t.textContent="남은 시간 "+left+"초"; t.style.color= left<=5 ? "var(--bad)" : ""; t.style.fontWeight= left<=5 ? "bold" : "";}
+}
+function startTimer(box,fb){
+  clearInterval(timerId); left=LIMIT; tickText();
+  timerId=setInterval(function(){
+    left--; tickText();
+    if(left<=0){
+      clearInterval(timerId); locked=true;
+      var btns=box.children;
+      for(var k=0;k<btns.length;k++){btns[k].disabled=true;}
+      btns[Q[cur].a].classList.add("ok");
+      fb.textContent="시간이 초과됐어요. 정답은 \""+Q[cur].o[Q[cur].a]+"\"예요.";
+      setTimeout(function(){showFail("시간이 초과됐어요.");},1600);
+    }
+  },1000);
+}
+function pick(i,box,fb,nx){
+  if(locked) return; locked=true; clearInterval(timerId);
+  var a=Q[cur].a, btns=box.children;
+  for(var k=0;k<btns.length;k++){btns[k].disabled=true;}
+  btns[a].classList.add("ok");
+  if(i===a){score++; fb.textContent="정답이에요!";}
+  else{btns[i].classList.add("bad"); fb.textContent="틀렸어요. 정답은 \""+Q[cur].o[a]+"\"예요."; setTimeout(function(){showFail("틀렸어요.");},1600); return;}
+  nx.style.display="inline-block"; nx.focus();
+}
+function showFail(reason){
+  clearInterval(timerId);
+  app.innerHTML="";
+  var d=document.createElement("div"); d.className="res fail";
+  d.innerHTML="<h1>실패</h1><div class='big'>"+(cur+1)+"번 문제</div><p>"+reason+" "+score+"문제를 맞히고 멈췄어요. 이 문제부터 이어서 풀거나 처음부터 다시 시작할 수 있어요.</p>";
+  var bx=document.createElement("div"); bx.className="btns";
+  var c=document.createElement("button"); c.className="go"; c.textContent="이어하기"; c.onclick=function(){showQ();};
+  var r=document.createElement("button"); r.className="go alt"; r.textContent="처음으로 돌아가기"; r.onclick=start;
+  bx.appendChild(c); bx.appendChild(r); d.appendChild(bx); app.appendChild(d); c.focus();
+}
+function showResult(){
+  var msg= score===Q.length ? "만점이에요! 대단해요." : score>=Q.length*0.6 ? "잘했어요! 상식이 탄탄하네요." : "아쉽지만 괜찮아요. 한 번 더 도전해보세요.";
+  app.innerHTML="";
+  var d=document.createElement("div"); d.className="res";
+  d.innerHTML="<h1>결과</h1><div class='big'>"+score+" / "+Q.length+"</div><p>"+msg+"</p>";
+  var r=document.createElement("button"); r.className="go"; r.textContent="다시 풀기"; r.onclick=start;
+  d.appendChild(r); app.appendChild(d); r.focus();
+}
+start();
+</script>
+</body>
+</html>
